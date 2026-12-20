@@ -1,16 +1,6 @@
-// The Approve page: the one place a Nuo approval is made, and where an approver sets up their passkey. It is served
-// from its own GitHub Pages address (nuo-approve.github.io, the only repo of its own organisation, published from main
-// by pull request), so nothing that serves a site's staging copy, Cloudflare included, can change what it shows or
-// what it signs. A Pages site under a person's account would share its address with all their other Pages repos.
-// A site's staging editor opens it and hands it, by postMessage, what to approve: the page file's text before and
-// after, and the commits. That is untrusted data. This page works out the git blob of each text itself, shows the
-// field-by-field change from those same bytes, and asks the passkey to sign exactly those blobs (sign.js text()):
-// main's code refuses the approval unless they are the live page and the staged one. So what is shown here is what
-// goes live; a hostile opener can only drop the answer. Text is only ever set as text, never as markup.
 import { text, challenge, blobSha, fields, fingerprint, b64, b64url, bytes, HIDDEN } from './sign.js';
 import { SITES } from './sites.js';
-// a character that can't be seen or that turns text around, shown as its code instead (main refuses them anyway)
-const plainly = t => t.replace(new RegExp(HIDDEN.source, 'gu'), c => `[U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
+const withHiddenCharsAsCodes = t => t.replace(new RegExp(HIDDEN.source, 'gu'), c => `[U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
 
 const main = document.getElementById('nuo-approve');
 const mk = (tag, attrs = {}, t) => { const e = document.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (t != null) e.textContent = t; return e; };
@@ -18,15 +8,15 @@ const show = (...n) => { main.replaceChildren(...n); const h = main.querySelecto
 const line = (t, cls) => mk('p', cls ? { class: cls } : {}, t);
 const button = (t, f, cls) => { const b = mk('button', { type: 'button', class: cls || '' }, t); b.addEventListener('click', f); return b; };
 
-// never inside another page: a frame could cover what this page shows
-if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('framed'); }
+const framed = window.top !== window.self;
+if (framed) { document.documentElement.replaceChildren(); throw new Error('framed'); }
 
-let from = null;  // the opener's origin, one of SITES, fixed by its one request
-const reply = m => { try { window.opener.postMessage(m, from); } catch {} };
+let openerOrigin = null;
+const reply = m => { try { window.opener.postMessage(m, openerOrigin); } catch {} };
 if (window.opener) {
   window.addEventListener('message', e => {
-    if (from || !SITES.includes(e.origin) || e.source !== window.opener || !e.data || typeof e.data !== 'object') return;
-    from = e.origin;
+    if (openerOrigin || !SITES.includes(e.origin) || e.source !== window.opener || !e.data || typeof e.data !== 'object') return;
+    openerOrigin = e.origin;
     if (e.data.kind === 'setup') setup(e.data);
     else if (e.data.kind === 'approve') approve(e.data).catch(() => show(mk('h1', {}, 'Nuo Approve'), line('This request could not be read. Nothing was approved. Close this window and press Approve again.', 'bad')));
   });
@@ -54,7 +44,7 @@ function setup(d) {
   });
   const err = line('', 'bad');
   show(mk('h1', {}, 'Set up your passkey'),
-    line(`This is how you approve changes to your site before they go live. Asked by ${from}.`),
+    line(`This is how you approve changes to your site before they go live. Asked by ${openerOrigin}.`),
     line('Your phone or laptop makes the passkey and keeps it. You will use Face ID, Touch ID or your device’s PIN each time you approve.'),
     go, err);
 }
@@ -65,11 +55,11 @@ async function approve(d) {
   if (!text(a) || typeof d.was_text !== 'string' || typeof d.now_text !== 'string') throw new Error('not an approval');
   const f = fields(d.was_text, d.now_text), ids = (Array.isArray(d.passkeys) ? d.passkeys : []).filter(x => typeof x === 'string');
   const dl = mk('dl', { class: 'facts' });
-  for (const [k, v] of [['Site', a.repo], ['Page', a.page], ['Asked by', from]]) { dl.append(mk('dt', {}, k), mk('dd', {}, v)); }
+  for (const [k, v] of [['Site', a.repo], ['Page', a.page], ['Asked by', openerOrigin]]) { dl.append(mk('dt', {}, k), mk('dd', {}, v)); }
   const list = mk('ol', { class: 'changes' });
   for (const x of f) {
-    const li = mk('li'); li.append(mk('h2', {}, x.field), mk('p', { class: 'label' }, 'Now on the live site'), mk('p', { class: 'was' }, x.was == null ? '(nothing)' : plainly(x.was)),
-      mk('p', { class: 'label' }, 'Goes live'), mk('p', { class: 'now' }, x.now == null ? '(nothing)' : plainly(x.now)));
+    const li = mk('li'); li.append(mk('h2', {}, x.field), mk('p', { class: 'label' }, 'Now on the live site'), mk('p', { class: 'was' }, x.was == null ? '(nothing)' : withHiddenCharsAsCodes(x.was)),
+      mk('p', { class: 'label' }, 'Goes live'), mk('p', { class: 'now' }, x.now == null ? '(nothing)' : withHiddenCharsAsCodes(x.now)));
     list.append(li);
   }
   const err = line('', 'bad');

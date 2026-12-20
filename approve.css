@@ -1,5 +1,3 @@
-/* The Approve page: plain, readable, one column. Before and after are shown exactly as stored, so white space and any
-   markup in the text stay visible rather than rendered. */
 :root { --nuo-ink: #141414; --nuo-paper: #fbfaf7; --nuo-muted: #5b5852; --nuo-line: #d9d5cc; --nuo-was: #f3efe6; --nuo-now: #eaf3ec;
   --nuo-go: #14532d; --nuo-go-ink: #ffffff; --nuo-bad: #9b1c1c; --nuo-focus: #1d4ed8; color-scheme: light dark; }
 @media (prefers-color-scheme: dark) {
