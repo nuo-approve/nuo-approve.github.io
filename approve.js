@@ -62,10 +62,11 @@ function nameOf(k) {
   if (/^studio\.sections\./.test(k)) return `Added section: ${part}`;
   if ((m = /^studio\.post\.blocks\.(\d+)/.exec(k))) return `Post, part ${+m[1] + 1}: ${part}`;
   if ((m = /^studio\.redirects\.(\d+)/.exec(k))) return `Redirect ${+m[1] + 1}: ${part}`;
+  if ((m = /^studio\.found\.([wlp])[^.]*\.(was|to)$/.exec(k))) return { w: 'Words', l: 'Where a link leads', p: 'Photo' }[m[1]] + (m[2] === 'was' ? ', as designed' : ', now');
   if (/^studio\.layout/.test(k)) return 'Order of the sections'; if (/^studio\.hide/.test(k)) return 'Hidden section'; if (/^studio\.tags/.test(k)) return 'Heading type';
   return k.replace(/^studio\.(post\.)?/, '');
 }
-const pageName = p => p === 'site-redirects' ? 'Redirects' : p.startsWith('posts/') ? `the post “${p.slice(6)}”` : p.startsWith('made/') ? `the page “${p.slice(5)}”` : p;
+const pageName = p => p === 'site-redirects' ? 'Redirects' : p === 'site-shared' ? 'Every page' : p.startsWith('posts/') ? `the post “${p.slice(6)}”` : p.startsWith('made/') ? `the page “${p.slice(5)}”` : p;
 
 async function approve(d) {
   const ap = d.approval || {}, was = await blobSha(String(d.was_text)), now = await blobSha(String(d.now_text));
