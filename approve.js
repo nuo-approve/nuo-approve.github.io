@@ -49,21 +49,41 @@ function setup(d) {
     go, err);
 }
 
+// What a field is, in a person's words. Its value is always shown whole beside it.
+const NAMES = { title: 'Search title', description: 'Search description', 'studio.seo.path': 'Address', 'studio.seo.canonical': 'Main version of this page (canonical)', 'studio.seo.noindex': 'Hidden from Google',
+  'studio.seo.share_title': 'Headline when shared', 'studio.seo.share_desc': 'Words when shared', 'studio.seo.share_img': 'Picture when shared', 'studio.post.display': 'Headline', 'studio.post.eyebrow': 'Line above the headline',
+  'studio.post.standfirst': 'Introduction', 'studio.post.image': 'Main photo', 'studio.post.date': 'Date', 'studio.post.status': 'Draft or published', 'studio.made.status': 'Draft or published' };
+const PART = { text: 'words', q: 'question', a: 'answer', href: 'link', photo: 'photo', cap: 'caption', alt: 'photo description', by: 'who said it', from: 'old address', to: 'new address', code: 'kind of redirect', id: 'its name in the file', kind: 'type of block', col: 'column', level: 'heading type', number: 'number in the series' };
+const SMALL = /^studio\.(layout|hide|tags|seo\.moved|sections\.\w+\.(layout|look|space|line)$|.*\.(id|kind|col|size|style|level|shape|number|code)$)/;
+function nameOf(k) {
+  if (NAMES[k]) return NAMES[k];
+  const end = k.split('.').filter(x => !/^\d+$/.test(x)).pop(), part = PART[end] || end.replace(/_/g, ' '); let m;
+  if ((m = /^studio\.sections\.\w+\.blocks\.(\d+)/.exec(k))) return `Added section, part ${+m[1] + 1}: ${part}`;
+  if (/^studio\.sections\./.test(k)) return `Added section: ${part}`;
+  if ((m = /^studio\.post\.blocks\.(\d+)/.exec(k))) return `Post, part ${+m[1] + 1}: ${part}`;
+  if ((m = /^studio\.redirects\.(\d+)/.exec(k))) return `Redirect ${+m[1] + 1}: ${part}`;
+  if (/^studio\.layout/.test(k)) return 'Order of the sections'; if (/^studio\.hide/.test(k)) return 'Hidden section'; if (/^studio\.tags/.test(k)) return 'Heading type';
+  return k.replace(/^studio\.(post\.)?/, '');
+}
+const pageName = p => p === 'site-redirects' ? 'Redirects' : p.startsWith('posts/') ? `the post “${p.slice(6)}”` : p.startsWith('made/') ? `the page “${p.slice(5)}”` : p;
+
 async function approve(d) {
   const ap = d.approval || {}, was = await blobSha(String(d.was_text)), now = await blobSha(String(d.now_text));
   const a = { repo: ap.repo, page: ap.page, staging: ap.staging, base: ap.base, was, now, approver: ap.approver, time: ap.time };
   if (!text(a) || typeof d.was_text !== 'string' || typeof d.now_text !== 'string') throw new Error('not an approval');
   const f = fields(d.was_text, d.now_text), ids = (Array.isArray(d.passkeys) ? d.passkeys : []).filter(x => typeof x === 'string');
   const dl = mk('dl', { class: 'facts' });
-  for (const [k, v] of [['Site', a.repo], ['Page', a.page], ['Asked by', openerOrigin]]) { dl.append(mk('dt', {}, k), mk('dd', {}, v)); }
+  for (const [k, v] of [['Site', a.repo], ['Page', pageName(a.page)], ['Asked by', openerOrigin]]) { dl.append(mk('dt', {}, k), mk('dd', {}, v)); }
   const list = mk('ol', { class: 'changes' });
+  const small = mk('dl', { class: 'small' });
   for (const x of f) {
-    const li = mk('li'); li.append(mk('h2', {}, x.field), mk('p', { class: 'label' }, 'Now on the live site'), mk('p', { class: 'was' }, x.was == null ? '(nothing)' : withHiddenCharsAsCodes(x.was)),
-      mk('p', { class: 'label' }, 'Goes live'), mk('p', { class: 'now' }, x.now == null ? '(nothing)' : withHiddenCharsAsCodes(x.now)));
+    if (SMALL.test(x.field)) { small.append(mk('dt', {}, nameOf(x.field)), mk('dd', {}, `${x.was == null ? '' : withHiddenCharsAsCodes(x.was) + ' → '}${x.now == null ? '(nothing)' : withHiddenCharsAsCodes(x.now)}`)); continue; }
+    const li = mk('li'); li.append(mk('h2', { title: x.field }, nameOf(x.field)), ...(x.was == null ? [] : [mk('p', { class: 'label' }, 'Now on the live site'), mk('p', { class: 'was' }, withHiddenCharsAsCodes(x.was))]),
+      mk('p', { class: 'label' }, x.was == null ? 'New, goes live' : 'Goes live'), mk('p', { class: 'now' }, x.now == null ? '(nothing)' : withHiddenCharsAsCodes(x.now)));
     list.append(li);
   }
   const err = line('', 'bad');
-  if (!f.length) { show(mk('h1', {}, `Nothing changes on ${a.page}`), dl, line('Close this window.')); return; }
+  if (!f.length) { show(mk('h1', {}, `Nothing changes on ${pageName(a.page)}`), dl, line('Close this window.')); return; }
   const yes = button('Approve with my passkey', async () => {
     yes.disabled = true; err.textContent = '';
     try {
@@ -71,13 +91,13 @@ async function approve(d) {
         allowCredentials: ids.map(id => ({ type: 'public-key', id: bytes(id) })) } });
       const r = c.response;
       reply({ kind: 'signed', passkey: { id: c.id, auth: b64url(r.authenticatorData), client: b64url(r.clientDataJSON), sig: b64url(r.signature) } });
-      show(mk('h1', {}, 'Approved'), line(`Back in the editor, ${a.page} is on its way to the live site. You can close this window.`));
+      show(mk('h1', {}, 'Approved'), line(`Back in the editor, ${pageName(a.page)} is on its way to the live site. You can close this window.`));
       setTimeout(() => window.close(), 1500);
     } catch { yes.disabled = false; err.textContent = 'The passkey didn’t answer, so nothing was approved. Try again, or close this window.'; }
   }, 'go');
   const no = button('Cancel', () => { reply({ kind: 'cancel' }); window.close(); });
-  show(mk('h1', {}, `Approve ${a.page} for the live site`), dl,
+  show(mk('h1', {}, `Approve ${pageName(a.page)} for the live site`), dl,
     line(f.length === 1 ? 'One change. These are the exact words that go live:' : `${f.length} changes. These are the exact words that go live:`),
-    list, line('Your passkey signs this page with these words and nothing else.'), mk('div', { class: 'act' }, null), err);
+    list, ...(small.children.length ? [mk('h2', {}, 'Settings that change with it'), small] : []), line('Your passkey signs this page with these words and nothing else.'), mk('div', { class: 'act' }, null), err);
   main.querySelector('.act').append(yes, no);
 }

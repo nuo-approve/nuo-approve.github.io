@@ -1,6 +1,6 @@
 export const MAX_AGE = 1800;
 const enc = new TextEncoder();
-const SHA = /^[0-9a-f]{40}$/, HASH = /^[0-9a-f]{64}$/, PAGE = /^[a-z-]+(?:\/[a-z-]+)?$/, REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const SHA = /^[0-9a-f]{40}$/, HASH = /^[0-9a-f]{64}$/, PAGE = /^[a-z-]+(?:\/[a-z0-9-]+)?$/, REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const bytes = s => Uint8Array.from(atob(String(s).replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 export const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
 export const b64url = b => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -75,10 +75,11 @@ export async function assertion(key, a, x, { origin, now = Math.floor(Date.now()
 
 export function flat(d, pre = '', out = {}) {
   if (typeof d === 'string') out[pre] = d;
+  else if (typeof d === 'boolean' || typeof d === 'number') out[pre] = String(d);  // an on/off setting is part of what is approved
   else if (d && typeof d === 'object') for (const [k, v] of Object.entries(d)) flat(v, pre ? pre + '.' + k : k, out);
   return out;
 }
 export function fields(wasText, nowText) {
-  const was = flat(JSON.parse(wasText ?? '{}')), now = flat(JSON.parse(nowText));
+  const was = flat(JSON.parse(wasText || '{}')), now = flat(JSON.parse(nowText));
   return [...new Set([...Object.keys(was), ...Object.keys(now)])].filter(k => was[k] !== now[k]).map(k => ({ field: k, was: was[k] ?? null, now: now[k] ?? null }));
 }
